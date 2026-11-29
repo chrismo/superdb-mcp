@@ -52,7 +52,9 @@ The server exposes two MCP resources sourced from superkit's docs directory:
 - `superdb://docs/expert` → `superdb-expert.md` (query syntax guide)
 - `superdb://docs/upgrade-guide` → `zq-to-super-upgrades.md` (migration guide)
 
-Use `/sync` to check for upstream SuperDB breaking changes and verify LSP version sync.
+Upgrading to a new SuperDB release is coordinated across superkit, this repo,
+superdb-lsp and asdf-superdb by the `superdb-release` skill in the superkit
+repo (`.claude/skills/superdb-release/SKILL.md`).
 
 ### Environment Variables
 
