@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.9.0] - 2026-11-29 (targets SuperDB v0.5.0)
+## [1.9.0] - 2026-12-06 (targets SuperDB v0.5.0)
 
 SuperDB v0.5.0 made comparisons non-polymorphic, tightened static type checking, removed the two-field-record form of `unnest`, and changed the BSUP and database formats again.
 
