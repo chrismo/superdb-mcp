@@ -118,7 +118,10 @@ Execute a SuperSQL query on data files. On errors, includes migration hints for
 common zq-to-SuperDB syntax changes (yield→values, over→unnest, func→fn, etc.)
 and SuperDB v0.4.0 changes (has→is_ok, quiet→ok, fields→paths,
 max(a,b)→greatest, blend→fuse, `|[...]|`→`set[...]`, `::time`→`::timestamp`,
-and more).
+and more). It also explains SuperDB v0.5.0 breaking changes: comparisons
+between different types, arithmetic on unions, `LIKE` on non-strings, the
+removed `unnest {x, arr}` form, fields no input has, and BSUP files written by
+an older SuperDB.
 
 ```
 query: string         # Required: The SuperSQL query
@@ -127,12 +130,17 @@ data?: string         # Inline data (alternative to files)
 format?: string       # Output: json (default), sup, csv, line, tsv, zeek
 inputFormat?: string  # Input format; needed for files without a recognized extension
 static?: boolean      # super -static: type-check all inputs (for SQL on JSON/CSV)
+dynamic?: boolean     # super -dynamic: turn off static type checking
 ```
 
 As of SuperDB v0.4.0, a local file's format comes from its extension, so a file
 without a recognized one needs `inputFormat`. SQL features like `SELECT *` and
 alias-qualified joins need statically typed input; JSON and CSV are dynamic, so
 set `static: true` for them.
+
+As of SuperDB v0.5.0, a query over a statically typed file (SUP, BSUP, Parquet,
+Arrow) that names a field no record has fails to compile, even inside `ok()` or
+`?.`. Set `dynamic: true` to get the lenient behavior back.
 
 Binary formats (`bsup`, `db`, `parquet`, `arrows`) are rejected: results
 are returned as text, and binary output does not survive UTF-8 decoding. Use
@@ -157,6 +165,10 @@ database with `super db init <path>`.
 
 The pre-v0.4.0 parameter names `pool` and `lake`, and the tool name
 `super_db_create_pool`, are still accepted.
+
+SuperDB v0.5.0 changed the database format, so it can't open a database
+written by v0.4.0 (`version mismatch`). Export the tables to SUP with the older
+`super`, then init a new database and reload.
 
 #### `super_db_query`
 Run a query or SQL statements against a database. Supports SQL `CREATE TABLE`,
@@ -311,6 +323,7 @@ documentation lookup — see [installation instructions](#lsp-optional).
 
 | MCP Version | SuperDB Target         | Notes                                          |
 |-------------|------------------------|-------------------------------------------------|
+| 1.9.0       | v0.5.0                 | v0.5.0 migration hints, `dynamic` parameter     |
 | 1.8.0       | v0.4.0                 | Database tables, v0.4.0 migration hints         |
 | 1.1.0       | v0.1.0                 | Grok patterns, tutorials, recipes from superkit |
 | 1.0.0       | v0.1.0                 | Switched to independent semver                  |
