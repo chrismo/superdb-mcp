@@ -287,6 +287,11 @@ describe('dbErrorSuggestions', () => {
     expect(hints.some(s => s.includes('v0.4.0'))).toBe(true);
   });
 
+  it('explains a database written by an older SuperDB', () => {
+    const hints = dbErrorSuggestions('version mismatch: expected 2.0, found 1.0');
+    expect(hints.some(s => s.includes('older SuperDB') && s.includes('SUP'))).toBe(true);
+  });
+
   it('is empty for unrelated errors', () => {
     expect(dbErrorSuggestions('x: table not found')).toEqual([]);
   });

@@ -9,9 +9,12 @@ import { runSuper } from '../lib/super.js';
 // Check if super binary is available. Resolved at module load, not in
 // beforeAll: skipIf is evaluated during collection, so a value set later is
 // always still false — and a thunk is truthy, which skips unconditionally.
-const superAvailable = await runSuper(['--version'])
-  .then(r => r.exitCode === 0)
-  .catch(() => false);
+const superVersion = await runSuper(['--version'])
+  .then(r => (r.exitCode === 0 ? r.stdout.trim() : ''))
+  .catch(() => '');
+const superAvailable = superVersion !== '';
+const v = superVersion.match(/v(\d+)\.(\d+)\.(\d+)/);
+const atLeastV050 = !!v && (Number(v[1]) > 0 || Number(v[2]) >= 5);
 
 describe('superQuery migration hints', () => {
   it.skipIf(!superAvailable)('suggests "values" when query uses "yield"', async () => {
@@ -350,6 +353,68 @@ describe('superQuery v0.4.0 migration hints', () => {
   it.skipIf(!superAvailable)('flags ::time, which now means time-of-day (use ::timestamp)', async () => {
     const result = await superQuery({ query: "values '2025-01-01T00:00:00Z'::time" });
     expect(result.suggestions!.some(s => s.includes('::timestamp'))).toBe(true);
+  });
+});
+
+describe.skipIf(!atLeastV050)('superQuery v0.5.0 migration hints', () => {
+  let dir: string;
+  let noThreat: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'superdb-mcp-v050-'));
+    noThreat = join(dir, 'tor.sup');
+    writeFileSync(noThreat, '{id:1,event:"tor"}\n');
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const hinted = async (query: string, expected: string, data = '{a:1}') => {
+    const result = await superQuery({ query, data });
+    expect(result.success, query).toBe(false);
+    expect(result.suggestions?.some(s => s.includes(expected)) ?? false, result.error ?? query).toBe(true);
+  };
+
+  it('explains has(x) now that has() takes a record and a field', async () => {
+    await hinted('values has(a)', 'has(this, "a")');
+  });
+
+  it('explains comparisons between different types', async () => {
+    await hinted('values 1 == "a"', 'compare(');
+    await hinted('values 1 < "a"', 'compare(');
+  });
+
+  it('does not give the comparison hint for string concatenation', async () => {
+    const result = await superQuery({ query: 'values "a" + "b"' });
+    expect(result.suggestions?.some(s => s.includes('compare(')) ?? false).toBe(false);
+  });
+
+  it('suggests narrowing for arithmetic on a union', async () => {
+    await hinted('values {x:1},{x:"a"} | values x+1', 'x.(int64)');
+  });
+
+  it('suggests a cast for LIKE on a non-string', async () => {
+    await hinted('values {x:1} | where x like "a%"', '::string');
+  });
+
+  it('rewrites the removed unnest {x, arr} form', async () => {
+    await hinted('values {a:[1,2],id:7} | unnest {id,a}', 'unnest a with id');
+  });
+
+  it('explains a field no input has, and the dynamic escape hatch', async () => {
+    const result = await superQuery({ query: 'values {id, threat: ok(threat) ?? ""}', files: [noThreat] });
+    expect(result.success).toBe(false);
+    expect(result.suggestions!.some(s => s.includes('has(this, "threat")'))).toBe(true);
+    expect(result.suggestions!.some(s => s.includes('dynamic'))).toBe(true);
+  });
+
+  it('runs with dynamic: true', async () => {
+    const result = await superQuery({ query: 'values {id, threat: ok(threat) ?? ""}', files: [noThreat], dynamic: true });
+    expect(result.error).toBeNull();
+    expect(result.data).toEqual([{ id: 1, threat: '' }]);
+  });
+
+  it('explains a BSUP file written by an older SuperDB', async () => {
+    const result = await superQuery({ query: 'values this', files: ['test-data/v0.4.0.bsup'] });
+    expect(result.success).toBe(false);
+    expect(result.suggestions!.some(s => s.includes('older SuperDB') && s.includes('SUP'))).toBe(true);
   });
 });
 

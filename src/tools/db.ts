@@ -73,6 +73,9 @@ export function dbErrorSuggestions(error: string): string[] {
   if (error.includes('flag provided but not defined: -attach')) {
     suggestions.push('The database tools need SuperDB v0.4.0 or later (`-attach`); this super binary is older. Check it with super_info.');
   }
+  if (/version mismatch: expected [\d.]+, found [\d.]+/.test(error)) {
+    suggestions.push('This database was written by an older SuperDB; the database format changed in v0.5.0. With the older super (the version parameter selects one), export each table to SUP: super db -attach <db> -s -c "from <table>" > table.sup. Then init a new database, recreate the tables, and load the SUP files. SUP reads the same in both versions.');
+  }
   return suggestions;
 }
 

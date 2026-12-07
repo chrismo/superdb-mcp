@@ -31,7 +31,7 @@ const contentTarget = docsVersion === 'unknown' ? '' : ` (content targets SuperD
 const server = new Server(
   {
     name: 'superdb-mcp',
-    version: '1.8.1',
+    version: '1.9.0',
   },
   {
     capabilities: {
@@ -147,6 +147,10 @@ const tools = [
         static: {
           type: 'boolean',
           description: 'Statically type-check all inputs (super -static). Needed for SQL features such as SELECT * and alias-qualified joins on JSON/CSV input.',
+        },
+        dynamic: {
+          type: 'boolean',
+          description: 'Turn off static type checking for all inputs (super -dynamic). As of SuperDB v0.5.0, a field no record in a SUP/BSUP/Parquet/Arrow file has is a compile error even inside ok() or ?.; this restores the lenient behavior.',
         },
         version: versionProperty,
       },
@@ -457,6 +461,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           format: args?.format as OutputFormat | undefined,
           inputFormat: args?.inputFormat as string | undefined,
           static: args?.static as boolean | undefined,
+          dynamic: args?.dynamic as boolean | undefined,
           version: args?.version as string | undefined,
         });
         return {

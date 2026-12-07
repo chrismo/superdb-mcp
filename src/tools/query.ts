@@ -12,6 +12,7 @@ export interface QueryParams {
   inputFormat?: string;
   /** Statically type-check all inputs (`super -static`). Needed for some SQL on JSON input. */
   static?: boolean;
+  dynamic?: boolean;
   version?: string;
 }
 
@@ -72,7 +73,7 @@ function underlinedToken(error: string): string | null {
  * "no such function" / "no such user operator" error.
  */
 const REMOVED_IN_V040: Record<string, string> = {
-  has: 'has(x) was replaced by is_ok(x) in SuperDB v0.4.0',
+  has: hasHint(),
   quiet: 'quiet(x) was removed in SuperDB v0.4.0; use ok(x), which turns errors into none (e.g. ok(x) ?? default)',
   fields: 'fields(x) was replaced by paths(x) in SuperDB v0.4.0 (paths also descends into arrays and maps); for top-level keys use keys(x)',
   max: 'The two-argument max(a, b) was renamed greatest(a, b) in SuperDB v0.4.0 (the max() aggregate is unchanged)',
@@ -81,19 +82,40 @@ const REMOVED_IN_V040: Record<string, string> = {
   blend: 'The blend operator was renamed fuse in SuperDB v0.4.0 (and the old fuse is now superfuse)',
 };
 
+/** The old has(x) is "no such function" on v0.4.0 and "too few arguments" on v0.5.0. */
+function hasHint(arg?: string): string {
+  const example = arg ? `has(this, "${arg}")` : 'has(this, "field")';
+  return `has(x) was replaced by is_ok(x) in SuperDB v0.4.0. Since v0.5.0, has() takes a record and a field name and tests whether the record has that field: ${example}.`;
+}
+
 /**
- * Names super reports as unknown. super reports every error at once; each
- * "no such function" block underlines the call (`has(a)`), and "no such user
- * operator" quotes the name (`no such user operator: "blend"`).
+ * super reports every error at once, each as a message line, the query line,
+ * and tildes under the offending text:
+ *
+ *   no such function at line 1, column 8:
+ *   values has(a)
+ *          ~~~~~~
+ */
+function underlinedTokens(error: string, prefix: string): string[] {
+  const tokens: string[] = [];
+  const lines = error.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].startsWith(prefix)) continue;
+    const marks = lines[i + 2]?.match(/^(\s*)(~+)$/);
+    if (!marks) continue;
+    tokens.push(lines[i + 1].slice(marks[1].length, marks[1].length + marks[2].length));
+  }
+  return tokens;
+}
+
+/**
+ * Names super reports as unknown: each "no such function" block underlines
+ * the call (`has(a)`), and "no such user operator" quotes the name
+ * (`no such user operator: "blend"`).
  */
 function unknownNames(error: string): string[] {
   const names: string[] = [];
-  const lines = error.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].startsWith('no such function')) continue;
-    const marks = lines[i + 2]?.match(/^(\s*)(~+)$/);
-    if (!marks) continue;
-    const token = lines[i + 1].slice(marks[1].length, marks[1].length + marks[2].length);
+  for (const token of underlinedTokens(error, 'no such function')) {
     const name = token.match(/^(\w+)\s*\(/)?.[1];
     if (name) names.push(name);
   }
@@ -153,11 +175,54 @@ function v040Suggestions(query: string, error: string): string[] {
   return suggestions;
 }
 
+function v050Suggestions(query: string, error: string): string[] {
+  const suggestions: string[] = [];
+  const code = stripLiterals(query);
+
+  for (const token of underlinedTokens(error, 'too few arguments')) {
+    const arg = token.match(/^has\s*\(\s*([^,()]*?)\s*\)$/);
+    if (arg) suggestions.push(hasHint(arg[1] || undefined));
+  }
+
+  if (/type mismatch: \S+ (==|!=|<=?|>=?) \S+/.test(error) || error.includes('left-hand side of in operator not compatible')) {
+    suggestions.push('As of SuperDB v0.5.0, comparing values of different types is an error (it used to be quietly false). Cast one side so the types match (e.g. x::string == "1"), or use compare(a, b), which still orders values of any type.');
+  }
+
+  if (/type mismatch: (\S*\|\S* [-+*/%] \S+|\S+ [-+*/%] \S*\|\S*)/.test(error)) {
+    suggestions.push('As of SuperDB v0.5.0, arithmetic on a union with a non-numeric member is a compile error. Narrow it first with a type assertion, e.g. x.(int64) ?? 0, or a filter: where is(x, <int64>) | values x + 1.');
+  }
+
+  if (error.includes('expected type string') && /\blike\b/i.test(code)) {
+    suggestions.push('As of SuperDB v0.5.0, LIKE needs a string operand (it used to be false for other types). Cast it: x::string LIKE "a%".');
+  }
+
+  if (error.includes('unnest value must be an array or set')) {
+    const form = code.match(/\bunnest\s*\{\s*(\w+)\s*,\s*(\w+)\s*\}/);
+    suggestions.push(form
+      ? `The unnest {${form[1]}, ${form[2]}} form was removed in SuperDB v0.5.0. Write unnest ${form[2]} with ${form[1]} (each element comes first, then ${form[1]}), or name the element: unnest item:=${form[2]} with ${form[1]}.`
+      : 'The unnest {x, arr} form was removed in SuperDB v0.5.0. Write unnest arr with x.');
+  }
+
+  const missingFields = new Set([...error.matchAll(/no such field "(\w+)"/g)].map(m => m[1]));
+  for (const field of missingFields) {
+    suggestions.push(`No input record has the field "${field}". As of SuperDB v0.5.0 that is a compile error on statically typed input (SUP, BSUP, Parquet, Arrow), even inside ok() or ?. — to default it whether or not the field exists: has(this, "${field}") ? ok(${field}) ?? default : default.`);
+  }
+  if (missingFields.size > 0) {
+    suggestions.push('Or set the dynamic parameter to true (super -dynamic) to turn off static type checking, which brings back the lenient pre-v0.5.0 behavior.');
+  }
+
+  if (/version mismatch: expected [\d.]+, found [\d.]+/.test(error)) {
+    suggestions.push('This BSUP file was written by an older SuperDB; the BSUP format changed in v0.5.0. Read it with the older super (the version parameter selects one), or convert it there: super -s old.bsup > data.sup, then super -o new.bsup data.sup. SUP reads the same in both versions.');
+  }
+
+  return suggestions;
+}
+
 /**
  * Execute a SuperSQL query
  */
 export async function superQuery(params: QueryParams): Promise<QueryResult> {
-  const { query, files, data, format = 'json', inputFormat, static: isStatic, version } = params;
+  const { query, files, data, format = 'json', inputFormat, static: isStatic, dynamic: isDynamic, version } = params;
   const superPath = resolveSuperPath(version);
 
   // Output format
@@ -181,6 +246,9 @@ export async function superQuery(params: QueryParams): Promise<QueryResult> {
 
   if (isStatic) {
     args.push('-static');
+  }
+  if (isDynamic) {
+    args.push('-dynamic');
   }
 
   // Query
@@ -250,6 +318,7 @@ export async function superQuery(params: QueryParams): Promise<QueryResult> {
     }
 
     suggestions.push(...v040Suggestions(query, error));
+    suggestions.push(...v050Suggestions(query, error));
 
     // Nudge toward LSP tools when available and error suggests a function/keyword issue
     if (process.env.SUPERDB_LSP_PATH && LOOKUP_ERRORS.test(error)) {

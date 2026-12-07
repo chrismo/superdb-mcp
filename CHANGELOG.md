@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.0] - 2026-11-29 (targets SuperDB v0.5.0)
+
+SuperDB v0.5.0 made comparisons non-polymorphic, tightened static type checking, removed the two-field-record form of `unnest`, and changed the BSUP and database formats again.
+
+### Changed
+- Content (expert guide, upgrade guide, tutorials, recipes, grok patterns) updated to SuperDB v0.5.0 via `@chrismo/superkit` 1.5.0
+- The `has()` migration hint now covers v0.5.0, where `has(x)` fails with "too few arguments" because `has(record, "field")` is a new function. The hint names both `is_ok(x)` and the new form
+- CI tests against SuperDB v0.5.0
+
+### Added
+- `super_query` `dynamic` parameter (`super -dynamic`), which turns off static type checking
+- Migration hints for SuperDB v0.5.0 errors: comparing values of different types (→ cast, or `compare()`), arithmetic on a union (→ `x.(int64) ?? 0` or `where is(...)`), `LIKE` on a non-string (→ `::string`), `unnest {x, arr}` (→ `unnest arr with x`, using the query's own names), a field no input has (→ `has(this, "f") ? ok(f) ?? d : d`, or `dynamic`), and a BSUP file written by an older SuperDB (→ convert through SUP)
+- All `super_db_*` tools explain a database written by an older SuperDB (`version mismatch`) and how to migrate it through SUP
+
 ## [1.8.1] - 2026-11-01 (targets SuperDB v0.4.0)
 
 ### Changed
