@@ -31,7 +31,7 @@ const contentTarget = docsVersion === 'unknown' ? '' : ` (content targets SuperD
 const server = new Server(
   {
     name: 'superdb-mcp',
-    version: '1.9.0',
+    version: '1.10.0',
   },
   {
     capabilities: {
@@ -179,7 +179,7 @@ const tools = [
   // --- Database (SuperDB v0.4.0+: tables, formerly pools) ---
   {
     name: 'super_db_query',
-    description: 'Run a query or SQL statements against a SuperDB database. Supports SQL CREATE TABLE, CREATE SUPER TABLE, INSERT INTO, and DROP TABLE (separate statements with ";"); each statement returns a status record, and if one fails, data still holds the records of the statements before it. UPDATE and DELETE statements are not supported.',
+    description: 'Run a query or SQL statements against a SuperDB database. Supports SQL CREATE TABLE, CREATE SUPER TABLE, INSERT INTO, and DROP TABLE (separate statements with ";"); INSERT returns a status record (as of SuperDB v0.6.0, CREATE TABLE and DROP TABLE return one only when they fail), and if a statement fails, data still holds the records of the statements before it. UPDATE and DELETE statements are not supported.',
     inputSchema: {
       type: 'object' as const,
       properties: {

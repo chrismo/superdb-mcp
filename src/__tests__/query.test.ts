@@ -15,6 +15,7 @@ const superVersion = await runSuper(['--version'])
 const superAvailable = superVersion !== '';
 const v = superVersion.match(/v(\d+)\.(\d+)\.(\d+)/);
 const atLeastV050 = !!v && (Number(v[1]) > 0 || Number(v[2]) >= 5);
+const atLeastV060 = !!v && (Number(v[1]) > 0 || Number(v[2]) >= 6);
 
 describe('superQuery migration hints', () => {
   it.skipIf(!superAvailable)('suggests "values" when query uses "yield"', async () => {
@@ -415,6 +416,60 @@ describe.skipIf(!atLeastV050)('superQuery v0.5.0 migration hints', () => {
     const result = await superQuery({ query: 'values this', files: ['test-data/v0.4.0.bsup'] });
     expect(result.success).toBe(false);
     expect(result.suggestions!.some(s => s.includes('older SuperDB') && s.includes('SUP'))).toBe(true);
+  });
+});
+
+describe.skipIf(!atLeastV060)('superQuery v0.6.0 migration hints', () => {
+  const hinted = async (query: string, expected: string) => {
+    const result = await superQuery({ query });
+    expect(result.success, query).toBe(false);
+    expect(result.suggestions?.some(s => s.includes(expected)) ?? false, result.error ?? query).toBe(true);
+  };
+
+  it('points fusion types at their new names', async () => {
+    await hinted('values fusion_type(<int64>)', 'super_type(');
+    await hinted('values <fusion(int64)>', 'super(T)');
+  });
+
+  it('does not mention fusion types for the word in a string', async () => {
+    const result = await superQuery({ query: 'values "fusion(x)" +' });
+    expect(result.success).toBe(false);
+    expect(result.suggestions?.some(s => s.includes('super(T)')) ?? false).toBe(false);
+  });
+
+  it('explains a function argument that may be missing, using its name', async () => {
+    await hinted('values {x:1},{a:"b"} | values upper(a)', 'ok(a) ?? default');
+    await hinted('values {x:1},{a:"b"} | values upper(a)', 'where has(this, "a")');
+  });
+
+  it('suggests ?? for an option used as a condition', async () => {
+    await hinted('values {x?:true},{x?:none::bool} | where x', 'where x ?? false');
+  });
+
+  it('suggests a switch expression for a non-Boolean case', async () => {
+    await hinted('values 1 | switch case 1 ( values "a" )', 'switch this case 1');
+  });
+
+  it('explains user functions that collide with the new aggregates', async () => {
+    await hinted('fn median(x): (x+1) values median(1)', 'Rename');
+    await hinted('fn quantile(x): (x+1) values quantile(1)', 'Rename');
+  });
+
+  it('does not suggest renaming for an aggregate used in an expression', async () => {
+    const result = await superQuery({ query: 'values median(1)' });
+    expect(result.success).toBe(false);
+    expect(result.suggestions?.some(s => s.includes('Rename')) ?? false).toBe(false);
+  });
+
+  it.each(['json', 'sup'] as const)('flags math on a duration, an error value in successful %s output', async format => {
+    const result = await superQuery({ query: 'values round(1500ms)', format });
+    expect(result.success).toBe(true);
+    expect(result.suggestions?.some(s => s.includes('bucket(')) ?? false).toBe(true);
+  });
+
+  it('does not flag the math error text when it is only data', async () => {
+    const result = await superQuery({ query: 'values "round: not a number"' });
+    expect(result.suggestions).toBeUndefined();
   });
 });
 
