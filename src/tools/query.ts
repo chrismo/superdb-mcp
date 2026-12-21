@@ -212,10 +212,54 @@ function v050Suggestions(query: string, error: string): string[] {
   }
 
   if (/version mismatch: expected [\d.]+, found [\d.]+/.test(error)) {
-    suggestions.push('This BSUP file was written by an older SuperDB; the BSUP format changed in v0.5.0. Read it with the older super (the version parameter selects one), or convert it there: super -s old.bsup > data.sup, then super -o new.bsup data.sup. SUP reads the same in both versions.');
+    suggestions.push('This BSUP file was written by an older SuperDB; the BSUP format changed in v0.5.0 and again in v0.6.0. Read it with the older super (the version parameter selects one), or convert it there: super -s old.bsup > data.sup, then super -o new.bsup data.sup. SUP reads the same in both versions.');
   }
 
   return suggestions;
+}
+
+function v060Suggestions(query: string, error: string): string[] {
+  const suggestions: string[] = [];
+  const code = stripLiterals(query);
+
+  if (unknownNames(error).includes('fusion_type')) {
+    suggestions.push('fusion_type() was renamed super_type(t) in SuperDB v0.6.0');
+  }
+  if (error.includes('parse error') && /\bfusion\s*\(/.test(code)) {
+    suggestions.push('Fusion types were renamed super types in SuperDB v0.6.0: write super(T) instead of fusion(T)');
+  }
+
+  for (const token of new Set(underlinedTokens(error, 'field may be missing'))) {
+    const example = /^\w+$/.test(token)
+      ? `ok(${token}) ?? default, or filter first: where has(this, "${token}")`
+      : `ok(${token}) ?? default`;
+    suggestions.push(`Some input records don't have ${token}. Supply a default: ${example}. As of SuperDB v0.6.0 this is a compile error for function arguments too.`);
+  }
+
+  for (const token of new Set(underlinedTokens(error, 'option(bool): option value not handled'))) {
+    suggestions.push(`As of SuperDB v0.6.0, an optional value can't be a condition (v0.5.0 silently treated it as false). Supply a default, e.g. where ${token} ?? false.`);
+  }
+
+  if (error.includes('boolean type required') && /\bswitch\s+case\b/i.test(code)) {
+    suggestions.push('As of SuperDB v0.6.0, a switch without an expression needs Boolean cases. To match values, give it an expression: switch this case 1 ( ... ).');
+  }
+
+  if (/call to aggregate function in non-aggregate context|quantile: requires 2 arguments/.test(error)) {
+    const name = code.match(/\bfn\s+(median|quantile)\s*\(/)?.[1];
+    if (name) {
+      suggestions.push(`${name}() is a built-in aggregate function as of SuperDB v0.6.0, and it takes precedence over your fn ${name}. Rename your function.`);
+    }
+  }
+
+  return suggestions;
+}
+
+/** Math on a duration or timestamp, which yields error values in successful output. */
+function mathSuggestions(query: string, output: string): string[] {
+  const name = output.match(/\b(abs|ceil|floor|log|pow|round|sqrt): not a number/)?.[1];
+  return name && new RegExp(`\\b${name}\\s*\\(`).test(stripLiterals(query))
+    ? [`As of SuperDB v0.6.0, ${name}() gives an error for durations and timestamps. Round a duration with bucket(d, 1s), or cast to nanoseconds first: ${name}(d::int64).`]
+    : [];
 }
 
 /**
@@ -319,6 +363,7 @@ export async function superQuery(params: QueryParams): Promise<QueryResult> {
 
     suggestions.push(...v040Suggestions(query, error));
     suggestions.push(...v050Suggestions(query, error));
+    suggestions.push(...v060Suggestions(query, error));
 
     // Nudge toward LSP tools when available and error suggests a function/keyword issue
     if (process.env.SUPERDB_LSP_PATH && LOOKUP_ERRORS.test(error)) {
@@ -337,10 +382,13 @@ export async function superQuery(params: QueryParams): Promise<QueryResult> {
   // Capture debug operator output from stderr (emitted in SUP format)
   const debugOutput = result.stderr.trim() || undefined;
 
-  // A ::time cast yields error values in otherwise-successful output rather
-  // than a failed query. Only that hint applies here: the others match error
-  // text, which in successful output is just data.
-  const outputSuggestions = timeCastSuggestions(query, result.stdout);
+  // A ::time cast and math on a duration yield error values in otherwise
+  // successful output rather than a failed query. Only those hints apply here:
+  // the others match error text, which in successful output is just data.
+  const outputSuggestions = [
+    ...timeCastSuggestions(query, result.stdout),
+    ...mathSuggestions(query, result.stdout),
+  ];
   const suggestionsField = outputSuggestions.length > 0 ? { suggestions: outputSuggestions } : {};
 
   // Parse output based on format

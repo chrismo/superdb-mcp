@@ -20,6 +20,8 @@ const superVersion = await runSuper(['--version'])
   .catch(() => '');
 const m = superVersion.match(/v(\d+)\.(\d+)\.(\d+)/);
 const hasTables = !!m && (Number(m[1]) > 0 || Number(m[2]) >= 4);
+// As of v0.6.0, CREATE TABLE and DROP TABLE output a status record only on failure.
+const silentCreate = !!m && (Number(m[1]) > 0 || Number(m[2]) >= 6);
 
 describe.skipIf(!hasTables)('super db tools (SuperDB v0.4.0+)', () => {
   let dir: string;
@@ -117,7 +119,7 @@ describe.skipIf(!hasTables)('super db tools (SuperDB v0.4.0+)', () => {
     expect(result.error).toBeNull();
     expect(result.success).toBe(true);
     const kinds = (result.data as Array<{ kind: string; error: unknown }>).map(r => [r.kind, r.error]);
-    expect(kinds).toEqual([['create_table', null], ['insert', null]]);
+    expect(kinds).toEqual([...(silentCreate ? [] : [['create_table', null]]), ['insert', null]]);
 
     const people = await superDbQuery({ query: 'select name from people', database });
     expect(people.data).toEqual([{ name: 'ada' }]);
@@ -185,8 +187,11 @@ describe.skipIf(!hasTables)('super db tools (SuperDB v0.4.0+)', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('nosuch: table not found');
     const records = result.data as Array<{ kind: string }>;
-    expect(records[0]).toMatchObject({ kind: 'create_table', info: { table: 'q1', created: true }, error: null });
-    expect(records[1]).toMatchObject({ kind: 'insert', error: 'nosuch: table not found' });
+    if (!silentCreate) {
+      expect(records.shift()).toMatchObject({ kind: 'create_table', info: { table: 'q1', created: true }, error: null });
+    }
+    expect(records[0]).toMatchObject({ kind: 'insert', error: 'nosuch: table not found' });
+    expect((await superDbList({ database })).tables!.map(t => t.name)).toContain('q1');
   });
 
   it('honors non-json formats', async () => {

@@ -121,7 +121,10 @@ max(a,b)→greatest, blend→fuse, `|[...]|`→`set[...]`, `::time`→`::timesta
 and more). It also explains SuperDB v0.5.0 breaking changes: comparisons
 between different types, arithmetic on unions, `LIKE` on non-strings, the
 removed `unnest {x, arr}` form, fields no input has, and BSUP files written by
-an older SuperDB.
+an older SuperDB. For v0.6.0 it covers fusion types (→ super types), function
+arguments that may be missing, optional values used as conditions, `switch`
+cases that aren't Boolean, functions named `median` or `quantile`, and math on
+durations.
 
 ```
 query: string         # Required: The SuperSQL query
@@ -166,15 +169,16 @@ database with `super db init <path>`.
 The pre-v0.4.0 parameter names `pool` and `lake`, and the tool name
 `super_db_create_pool`, are still accepted.
 
-SuperDB v0.5.0 changed the database format, so it can't open a database
-written by v0.4.0 (`version mismatch`). Export the tables to SUP with the older
+SuperDB v0.5.0 and v0.6.0 each changed the database format, so neither can open
+a database written by an earlier release (`version mismatch`). Export the tables to SUP with the older
 `super`, then init a new database and reload.
 
 #### `super_db_query`
 Run a query or SQL statements against a database. Supports SQL `CREATE TABLE`,
 `CREATE SUPER TABLE`, `INSERT INTO`, and `DROP TABLE`; separate statements with
-`;`. Each statement returns a status record; if one fails, the records of the
-statements before it are still returned.
+`;`. `INSERT` returns a status record; as of SuperDB v0.6.0, `CREATE TABLE` and
+`DROP TABLE` return one only when they fail. If a statement fails, the records
+of the statements before it are still returned.
 
 ```
 query: string         # The SuperSQL query or SQL statements
@@ -323,6 +327,7 @@ documentation lookup — see [installation instructions](#lsp-optional).
 
 | MCP Version | SuperDB Target         | Notes                                          |
 |-------------|------------------------|-------------------------------------------------|
+| 1.10.0      | v0.6.0                 | v0.6.0 migration hints                          |
 | 1.9.0       | v0.5.0                 | v0.5.0 migration hints, `dynamic` parameter     |
 | 1.8.0       | v0.4.0                 | Database tables, v0.4.0 migration hints         |
 | 1.1.0       | v0.1.0                 | Grok patterns, tutorials, recipes from superkit |

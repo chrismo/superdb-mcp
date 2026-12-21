@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.10.0] - 2026-12-21 (targets SuperDB v0.6.0)
+
+SuperDB v0.6.0 renamed fusion types to super types, extended static type checking to function arguments and conditions, and changed the BSUP and database formats again.
+
+### Changed
+- Content (expert guide, upgrade guide, tutorials, recipes, grok patterns) updated to SuperDB v0.6.0 via `@chrismo/superkit` 1.6.0
+- `super_db_query`: on SuperDB v0.6.0, successful `CREATE TABLE` and `DROP TABLE` statements return no status record. Failed ones, and `INSERT`, still do
+- The hints for BSUP files and databases written by an older SuperDB mention v0.6.0
+- CI tests against SuperDB v0.6.0
+
+### Added
+- Migration hints for SuperDB v0.6.0: `fusion_type()` and `fusion(T)` (→ `super_type()`, `super(T)`), a function argument that may be missing (→ `ok(x) ?? default` or `where has(this, "x")`), an optional value used as a condition (→ `x ?? false`), a non-Boolean case in a `switch` without an expression, and a user function named `median` or `quantile`, which are now built-in aggregates
+- A hint for math functions such as `round()` on a duration or timestamp, which give an error value in successful output (→ `bucket()` or `::int64`)
+
 ## [1.9.0] - 2026-12-06 (targets SuperDB v0.5.0)
 
 SuperDB v0.5.0 made comparisons non-polymorphic, tightened static type checking, removed the two-field-record form of `unnest`, and changed the BSUP and database formats again.
