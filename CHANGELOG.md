@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.10.0] - 2026-12-21 (targets SuperDB v0.6.0)
+## [1.10.0] - 2026-12-22 (targets SuperDB v0.6.0)
 
 SuperDB v0.6.0 renamed fusion types to super types, extended static type checking to function arguments and conditions, and changed the BSUP and database formats again.
 
